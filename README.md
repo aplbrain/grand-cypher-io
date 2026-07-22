@@ -25,12 +25,15 @@ pip install grand-cypher-io
 ### Export a graph to OpenCypher-readable files
 
 ```python
+import networkx as nx
+
 from grand_cypher_io import graph_to_opencypher_buffers
-# `graph` is nx.DiGraph or compatible
+
+# `graph` is an nx.Graph or compatible object.
 vert_buffer, edge_buffer = graph_to_opencypher_buffers(graph)
-with open('vertices.csv', 'w') as f:
+with open("vertices.csv", "w") as f:
     f.write(vert_buffer.read())
-with open('edges.csv', 'w') as f:
+with open("edges.csv", "w") as f:
     f.write(edge_buffer.read())
 ```
 
@@ -38,11 +41,28 @@ with open('edges.csv', 'w') as f:
 
 ```python
 from grand_cypher_io import opencypher_buffers_to_graph
-with open('vertices.csv', 'r') as f:
-    vert_buffer = io.StringIO(f.read())
-with open('edges.csv', 'r') as f:
-    edge_buffer = io.StringIO(f.read())
-graph = opencypher_buffers_to_graph(vert_buffer, edge_buffer)
+
+graph = opencypher_buffers_to_graph("vertices.csv", "edges.csv")
+```
+
+Python 3.11 through 3.13 are supported.
+
+Imports create an `nx.MultiDiGraph` by default so parallel OpenCypher
+relationships are preserved. Pass `to_graph=` to populate another NetworkX
+graph type; importing parallel relationships into a simple graph raises an
+error rather than discarding data.
+
+## Development
+
+The project uses [uv](https://docs.astral.sh/uv/) for environments, dependency
+locking, and builds:
+
+```shell
+uv sync --locked --all-groups
+uv run ruff check .
+uv run ruff format --check .
+uv run pytest
+uv build
 ```
 
 ## Usage Considerations
@@ -57,8 +77,9 @@ This behavior also means that it is possible to create a full structural graph f
 
 ### The `__labels__` magic attribute
 
-Following the [Grand-Cypher](https://github.com/aplbrain/grand-cypher) convention, the `__labels__` attribute is used to store the labels of a node. This is an iterable of strings. The `__labels__` attribute is not required, but if it is present, it will be used to populate the `labels` attribute of the node for the purposes of writing to an OpenCypher file.
+Following the [Grand-Cypher](https://github.com/aplbrain/grand-cypher) convention, the `__labels__` attribute is used to store the labels of a node. Writers accept either one string or an iterable of strings. The `__labels__` attribute is not required, but if it is present, it will be used to populate the `labels` attribute of the node for the purposes of writing to an OpenCypher file.
 
-Likewise, the `__labels__` attribute is used to populate the `labels` attribute of a node when reading from an OpenCypher file.
+Readers always store `__labels__` as a set of strings. Typed OpenCypher
+properties are converted to their corresponding Python scalar types.
 
 <p align='center'><small>Made with 💙 at <a href='http://www.jhuapl.edu/'><img alt='JHU APL' align='center' src='https://user-images.githubusercontent.com/693511/62956859-a967ca00-bdc1-11e9-998e-3888e8a24e86.png' height='42px'></a></small></p>
