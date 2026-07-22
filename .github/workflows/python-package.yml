@@ -1,40 +1,49 @@
-# This workflow will install Python dependencies, run tests and lint with a variety of Python versions
-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-python
-
 name: Python package
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [main]
   pull_request:
-    branches: [ "main" ]
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build:
-
-    runs-on: ubuntu-latest
+  test:
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11"]
-
+        python-version: ["3.11", "3.12", "3.13"]
     steps:
-    - uses: actions/checkout@v3
-    - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v3
-      with:
-        python-version: ${{ matrix.python-version }}
-    - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        python -m pip install flake8 pytest poetry
-        if [ -f pyproject.toml ]; then poetry install; fi
-    - name: Lint with flake8
-      run: |
-        # stop the build if there are Python syntax errors or undefined names
-        flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
-        # exit-zero treats all errors as warnings. The GitHub editor is 127 chars wide
-        flake8 . --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
-    - name: Test with pytest
-      run: |
-        poetry run pytest
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          python-version: ${{ matrix.python-version }}
+      - run: uv sync --locked --all-groups
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest
+
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          python-version: "3.13"
+      - run: uv sync --locked --all-groups
+      - run: uv build
+      - run: uv run twine check dist/*
+      - name: Test wheel
+        run: uv venv "$RUNNER_TEMP/wheel-venv" && uv pip install --python "$RUNNER_TEMP/wheel-venv/bin/python" dist/*.whl && "$RUNNER_TEMP/wheel-venv/bin/python" -c "import networkx as nx; from grand_cypher_io import graph_to_opencypher_buffers, opencypher_buffers_to_graph; graph = nx.MultiDiGraph(); graph.add_edge('a', 'b'); graph.add_edge('a', 'b'); vertices, edges = graph_to_opencypher_buffers(graph); restored = opencypher_buffers_to_graph(vertices, edges); assert restored.number_of_edges('a', 'b') == 2"
+      - name: Test source distribution
+        run: uv venv "$RUNNER_TEMP/sdist-venv" && uv pip install --python "$RUNNER_TEMP/sdist-venv/bin/python" dist/*.tar.gz && "$RUNNER_TEMP/sdist-venv/bin/python" -c "from grand_cypher_io import graph_to_opencypher_buffers"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distributions
+          path: dist/
